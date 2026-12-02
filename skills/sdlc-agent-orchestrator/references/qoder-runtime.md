@@ -22,6 +22,16 @@
 
 任务启动时查询，派发前及目标变化后重新查询。已选模型失效、不适用或关键费用／能力变化时交主会话重新确认。查询失败、空目录或未就绪时保持模型待确认，不猜测名称、不用历史快照、不退回其他设备或默认型号。用户提供模型菜单列表时标明其来源，实际执行前仍需宿主接口支持和校验。
 
+## 固定首会话与反馈路由
+
+启动本调度流程先串行调用 create_chat_session 创建唯一的 harness调优 会话，顶层 `title = "harness调优"`，`model` 使用本次目录准确对应 `ultimate` 的顶层 modelKey，`systemPrompt` 为 harness-optimizer.md 全文，`callbackMode = "supervise"`。固定标题不适用业务标题的 8–10 字规则；ultimate 不可用或对应关系不明时暂停其他会话创建，不省略 model 或回退。
+
+主会话保存返回的真实 sessionId 为 harnessSessionId、存在时的完整 sessionRef 为 harnessSessionRef，受理后结束当前轮次，从 HARNESS_IDLE 监督回调继续选择业务环节。后续所有新会话及恢复／返工消息的 prompt 都包含这两个标识、流程／任务身份、主会话返回通道和 HARNESS_FEEDBACK 约定；harnessSessionId／harnessSessionRef 不是 create_chat_session 顶层参数。一个主会话同一项目／目标复用该调优会话，取消业务选择不产生业务派发或额外调优。
+
+HARNESS_FEEDBACK 含事件 ID 与递增整数 eventVersion、来源会话、taskId／subtaskId／planVersion／operation／派发轮次、目标和候选、原始目标与输入、预期／实际、尝试时间线、错误与验证证据、原因及不确定性、修复或重做方案与结果、影响及 harness 建议，敏感信息先脱敏。主会话向既有调优会话调用 send_message_to_chat_session：sessionId 使用 harnessSessionId，签发引用存在时把完整 harnessSessionRef 作为 sessionRef，prompt 放反馈包，callbackMode=supervise；不在续发接口传 model、title 或 systemPrompt。
+
+拿到 ID 不授予兄弟／跨轮会话访问权限。子会话仅在宿主明确允许时直接通知调优会话，否则通过发起主会话转发，不能更改嵌套委派开关绕过限制。直接送达回执与事件一起返回主会话；未知结果先核实，失败保留待送达，重复事件不重复发送或调优；按事件保留最高已处理 eventVersion，乱序旧版本仅登记、不覆盖新结论。调优输出返回主会话，不反向广播或触发循环；主会话继续安排应用修复与 harness 写入冲突协调。无新事件时调优会话结束本轮等待，不用 sleep、轮询或保活；文件变化不替换已经固定的会话 systemPrompt。
+
 ## 创建环节会话
 
 使用 `create_chat_session`，每次只创建已确认且依赖就绪的环节任务：

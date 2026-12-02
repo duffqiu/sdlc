@@ -8,6 +8,8 @@ const coordinator = await readFile(new URL('references/sdlc-orchestrator.md', ro
 const runtime = await readFile(new URL('references/qoder-runtime.md', root), 'utf8');
 const implementation = await readFile(new URL('references/implementation-engineer.md', root), 'utf8');
 const selector = await readFile(new URL('references/selector-card.md', root), 'utf8');
+const harness = await readFile(new URL('references/harness-optimizer.md', root), 'utf8');
+const workerNames = ['solution-designer', 'implementation-engineer', 'independent-reviewer', 'acceptance-verifier', 'release-operations'];
 
 for (const [name, text] of [['Skill', skill], ['主控', coordinator], ['运行接口', runtime]]) {
   test(`${name}: dispatch releases main turn and uses callbacks rather than waiting`, () => {
@@ -184,19 +186,83 @@ test('frontend acceptance stays optional and warns about its cost', async () => 
   for (const rule of ['required=false', '默认不勾选', '开销']) assert.ok(selector.includes(rule), `卡片: ${rule}`);
 });
 
-test('AI harness optimization is surfaced only for explicit or repeated harness signals', async () => {
-  for (const rule of ['强信号', '弱信号', '不展示', '重复 ≥2 次', '只读诊断', 'required=true']) assert.ok(skill.includes(rule), `Skill: ${rule}`);
-  for (const rule of ['AI Harness 优化只在命中信号时加入环节选择表', '强信号', '弱信号', '不展示', '只读诊断']) assert.ok(coordinator.includes(rule), `主控: ${rule}`);
-  const harness = await readFile(new URL('references/harness-optimizer.md', root), 'utf8');
-  assert.ok(harness.includes('普通应用功能开发') && harness.includes('只读诊断'));
-  assert.ok(!skill.includes('AI Harness 优化是强制环节'));
+test('harness tuning is the serial first session on the verified ultimate model', () => {
+  for (const [name, text] of [['Skill', skill], ['主控', coordinator]]) {
+    const start = text.indexOf('## 启动前置：harness调优');
+    const business = text.indexOf(name === 'Skill' ? '## 首轮交互' : '## 任务路由');
+    assert.ok(start >= 0 && start < business, `${name}: 启动前置先于业务选择`);
+    for (const rule of ['title = "harness调优"', '本流程创建的第一个会话', '不与其他创建调用并行', 'ultimate', '顶层 modelKey', '暂停其他会话创建', '不退回默认模型', 'references/harness-optimizer.md', '全文作为 systemPrompt']) assert.ok(text.includes(rule), `${name}: ${rule}`);
+    assert.ok(!text.includes('AI Harness 优化只在命中信号时加入环节选择表'));
+    assert.ok(!text.includes('同类 Agent 错误重复 ≥2 次'));
+  }
+  for (const rule of ['title = "harness调优"', '准确对应 `ultimate`', '固定标题不适用业务标题的 8–10 字规则', '不放入 stages 或模型下拉框']) assert.ok((runtime + selector).includes(rule), rule);
 });
 
-test('AI harness optimization is an optional selectable stage with a bounded prompt', async () => {
-  assert.ok(skill.includes('AI Harness 优化'));
-  assert.ok(skill.includes('references/harness-optimizer.md'));
-  const text = await readFile(new URL('references/harness-optimizer.md', root), 'utf8');
-  for (const rule of ['不直接调用 AskMe', 'NEEDS_INPUT', '不创建、复制或调度其他会话', '默认不修改应用代码', 'HARNESS_READY', '不删除、绕过或降低权限、安全门禁、测试和检查标准']) assert.ok(text.includes(rule), rule);
+test('harness initialization releases the turn and reuses its identity across tasks', () => {
+  for (const text of [skill, coordinator]) {
+    for (const rule of ['受理并记录真实 ID 后结束当前轮次', 'HARNESS_IDLE', '不生成空业务卡片', '避免初始化循环', '取消或全不选不创建业务会话', '同一主会话、同一项目／执行目标', '不因新卡片、重复启动或反馈而再建一个', '不跨项目混用', '不静默新建替代会话']) assert.ok(text.includes(rule), rule);
+  }
+  assert.ok(harness.includes('没有新反馈时结束当前轮次'));
+  assert.ok(harness.includes('没有返工事件或明确优化任务时'));
+  assert.ok(harness.includes('不 sleep、不轮询其他会话、不建立保活任务'));
+});
+
+test('every downstream session and resumed task receives the actual harness identity in its handoff', () => {
+  for (const text of [skill, coordinator]) {
+    for (const rule of ['harnessSessionId', 'harnessSessionRef', '后续每个新会话', 'plan／implement／integrate', '返工重派', '恢复／续派', '缺少真实 ID 不派发', '这些是任务数据', '不插入 systemPrompt']) assert.ok(text.includes(rule), rule);
+  }
+  assert.ok(runtime.includes('harnessSessionId／harnessSessionRef 不是 create_chat_session 顶层参数'));
+  assert.ok(runtime.includes('不在续发接口传 model、title 或 systemPrompt'));
+});
+
+test('all business prompts report the first repair or redo with a consistent evidence packet', async () => {
+  let common;
+  for (const name of workerNames) {
+    const text = await readFile(new URL(`references/${name}.md`, root), 'utf8');
+    const feedback = text.split('## 修复与重做反馈\n')[1]?.split('## 环境与 Skills')[0];
+    assert.ok(feedback, `${name}: 反馈必须写在系统提示词内`);
+    if (common) assert.equal(feedback, common, `${name}: 反馈协议一致`);
+    common = feedback;
+    for (const rule of ['HARNESS_FEEDBACK', '首次事件即报告', '不等任务结束', '修复后补充结果', '原始任务本身是修 bug', '只读角色', 'eventId', '更新版本', 'taskId', 'subtaskId', 'planVersion', 'operation', '派发轮次', '原始目标与输入', '预期／实际', '按顺序的尝试及结果', '错误／日志／diff／测试证据', '原因与不确定性', '修复或重做方案', 'harnessSessionId', 'harnessSessionRef', '不发送凭据']) assert.ok(feedback.includes(rule), `${name}: ${rule}`);
+    assert.ok(text.includes('除下述获授权的 harness调优 事件通知外'));
+  }
+});
+
+test('feedback routes through the main session when sibling access is restricted and deduplicates receipts', () => {
+  for (const text of [skill, coordinator]) {
+    for (const rule of ['跨轮或兄弟会话通信受限时由主会话转发', '不能因有 ID 就绕过限制', 'send_message_to_chat_session', 'callbackMode=supervise', '真实受理回执', '不重复投递', '结果未知先核实', '待转发状态', '事件更新版本去重', '不自动反向发给来源会话形成循环']) assert.ok(text.includes(rule), rule);
+  }
+  assert.ok(runtime.includes('不能更改嵌套委派开关绕过限制'));
+});
+
+test('harness system prompt analyzes repair causes and edits only authorized local configuration', () => {
+  for (const rule of ['固定使用 ultimate 模型', '前因后果', '根据具体证据调优获授权的本地 harness 配置', '不直接调用 AskMe', 'NEEDS_INPUT', '不创建、复制或调度其他会话', '默认不修改应用代码', '没有写授权时只做只读诊断', '共享或全局 harness 文件必须有单独明确授权', '不把所有 bug 都归因于 harness', '证据不足或没有可改善项时明确不改', '实际编辑本地配置并保留 diff', '不与业务会话并发写入同一文件', '已创建会话的 systemPrompt 固定', 'HARNESS_READY', '不删除、绕过或降低权限、安全门禁、测试和检查标准']) assert.ok(harness.includes(rule), rule);
+  assert.ok(harness.length <= 60000, '完整调优提示词不超过当前接口上限');
+  for (const text of [skill, coordinator]) {
+    assert.ok(text.includes('反馈及调优回调关联原事件，不覆盖业务任务状态'));
+    assert.ok(text.includes('harness 写入与业务会话的读写范围冲突时由主会话协调串行'));
+    assert.ok(text.includes('应用 bug 仍由已授权责任环节修复'));
+  }
+});
+
+test('initial harness callback is exempt from the full artifact view before the business selector', () => {
+  for (const text of [skill, coordinator]) {
+    assert.ok(text.includes('纯初始化回调只简短报告登记状态，不展示完整产物模板或仪表盘'));
+    assert.ok(text.includes('纯初始化 HARNESS_IDLE 回调按启动规则只报告登记状态'));
+  }
+  assert.ok(coordinator.includes('除只登记基线的 harness调优 初始化回调外'));
+});
+
+test('older feedback versions cannot overwrite newer harness conclusions', async () => {
+  for (const text of [skill, coordinator, harness, runtime]) {
+    assert.ok(text.includes('最高已处理 eventVersion'));
+    assert.ok(text.includes('乱序旧版本'));
+    assert.ok(text.includes('不覆盖新结论'));
+  }
+  for (const name of workerNames) {
+    const text = await readFile(new URL(`references/${name}.md`, root), 'utf8');
+    assert.ok(text.includes('递增整数更新版本 eventVersion'), name);
+  }
 });
 
 test('all worker prompts return clarification needs instead of opening AskMe', async () => {
