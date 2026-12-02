@@ -235,14 +235,22 @@ test('feedback routes through the main session when sibling access is restricted
   assert.ok(runtime.includes('不能更改嵌套委派开关绕过限制'));
 });
 
-test('harness system prompt analyzes repair causes and edits only authorized local configuration', () => {
-  for (const rule of ['固定使用 ultimate 模型', '前因后果', '根据具体证据调优获授权的本地 harness 配置', '不直接调用 AskMe', 'NEEDS_INPUT', '不创建、复制或调度其他会话', '默认不修改应用代码', '没有写授权时只做只读诊断', '共享或全局 harness 文件必须有单独明确授权', '不把所有 bug 都归因于 harness', '证据不足或没有可改善项时明确不改', '实际编辑本地配置并保留 diff', '不与业务会话并发写入同一文件', '已创建会话的 systemPrompt 固定', 'HARNESS_READY', '不删除、绕过或降低权限、安全门禁、测试和检查标准']) assert.ok(harness.includes(rule), rule);
+test('harness system prompt analyzes causes and directly edits in-scope project files', () => {
+  for (const rule of ['固定使用 ultimate 模型', '前因后果', '根据具体证据调优获授权的本地 harness 配置', '不直接调用 AskMe', 'NEEDS_INPUT', '不创建、复制或调度其他会话', '默认不修改应用代码', '用户明确要求只读或项目／宿主规则禁止写入时，只做只读诊断', '共享或全局 harness 文件必须有单独明确授权', '不把所有 bug 都归因于 harness', '证据不足或没有可改善项时明确不改', '实际编辑文件并保留 diff', '不与业务会话并发写入同一文件', '已创建会话的 systemPrompt 固定', 'HARNESS_READY', '不删除、绕过或降低权限、安全门禁、测试和检查标准']) assert.ok(harness.includes(rule), rule);
   assert.ok(harness.length <= 60000, '完整调优提示词不超过当前接口上限');
   for (const text of [skill, coordinator]) {
     assert.ok(text.includes('反馈及调优回调关联原事件，不覆盖业务任务状态'));
     assert.ok(text.includes('harness 写入与业务会话的读写范围冲突时由主会话协调串行'));
     assert.ok(text.includes('应用 bug 仍由已授权责任环节修复'));
   }
+});
+
+test('SDLC startup grants project harness write scope without per-file approval, but preserves host restrictions', () => {
+  for (const text of [skill, coordinator]) {
+    for (const rule of ['用户明确启动流程且未要求只读', '将当前工程 Harness 文件标为默认可写', '不逐文件或逐事件另行确认', '项目根目录、实际写入范围和限制', '复用会话处理新任务时同时更新该任务的范围和限制', '不覆盖宿主权限审批', '解析后越出工程根目录的链接']) assert.ok(text.includes(rule), rule);
+    assert.ok(!text.includes('没有写授权时仍可初始化'));
+  }
+  for (const rule of ['当前工程 Harness 文件默认可写', '不因交接包未逐项列路径而降为只读', '不跟随越界链接', '根目录或归属无法确认时暂停写入', '不绕过宿主权限审批', '不覆盖、删除或重置他人改动']) assert.ok(harness.includes(rule), rule);
 });
 
 test('initial harness callback is exempt from the full artifact view before the business selector', () => {

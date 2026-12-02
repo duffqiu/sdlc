@@ -30,7 +30,8 @@ function transcript(messages, { raw = false } = {}) {
 function selectionOf(response) {
   assert.equal(response.error, undefined);
   const result = response.result;
-  assert.deepEqual(Object.keys(result).sort(), ['content', 'structuredContent']);
+  assert.deepEqual(Object.keys(result).sort(), result._meta ? ['_meta', 'content', 'structuredContent'] : ['content', 'structuredContent']);
+  if (result._meta) assert.deepEqual(result._meta, { ui: { resourceUri } });
   assert.deepEqual(Object.keys(result.structuredContent), ['selection']);
   assert.equal(result.content.length, 1);
   assert.equal(result.content[0].type, 'text');
@@ -129,6 +130,18 @@ test('publishes selector and dashboard tools with host visibility and safe annot
   assert.match(open.description, /主会话/);
   assert.match(dashboard.description, /仪表盘/);
   assert.match(confirm.description, /确认|取消/);
+});
+
+test('selector results include the UI resource without marking the draft confirmed', async t => {
+  const rpc = session(t);
+  const opened = await rpc.call('tools/call', { name: 'open_stage_selector', arguments: fixture() });
+  assert.deepEqual(opened.result._meta, { ui: { resourceUri } });
+  const draft = selectionOf(opened);
+  assert.equal(draft.status, 'pending');
+  const read = await rpc.call('tools/call', { name: 'get_stage_selection', arguments: { selectionId: draft.selectionId } });
+  assert.equal(read.result._meta, undefined);
+  assert.deepEqual(selectionOf(read), draft);
+  await rpc.close();
 });
 
 test('schemas expose strict typed fields, bounds, enums and per-field descriptions', () => {

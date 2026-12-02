@@ -167,7 +167,7 @@ async function handle(request, store, dashboards) {
         if (Object.keys(params).some(key => !['name', 'arguments', '_meta'].includes(key))) throw new SelectionError('工具调用含不允许的额外字段。');
         const args = Object.hasOwn(params, 'arguments') ? params.arguments : {};
         switch (params.name) {
-          case 'open_stage_selector': return ok(selectionResult(store.create(args)));
+          case 'open_stage_selector': return ok({ ...selectionResult(store.create(args)), _meta: { ui: { resourceUri } } });
           case 'open_stage_dashboard': {
             const { ref } = dashboards.put(args);
             const uri = `${dashboardUri}?ref=${encodeURIComponent(ref)}`;
